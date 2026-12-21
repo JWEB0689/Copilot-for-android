@@ -1,0 +1,6 @@
+{
+  "name": "Copilot IDE",
+  "description": "Mobile Android IDE with real-time AI inline code completion, multi-file workspace sync, AI coding assistant, and GitHub repository explorer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
