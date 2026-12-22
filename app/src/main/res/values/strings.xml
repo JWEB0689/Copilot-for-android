@@ -1,3 +1,78 @@
 <resources>
     <string name="app_name">Copilot IDE</string>
+
+    <!-- Navigation -->
+    <string name="nav_editor">IDE Editor</string>
+    <string name="nav_repos">GitHub</string>
+    <string name="nav_mcp_services">MCP &amp; APIs</string>
+    <string name="nav_assistant">Copilot</string>
+
+    <!-- Live Gemini AI Status -->
+    <string name="gemini_ai_status_short">Gemini Live — Powered by Firebase AI Logic (App Check attested)</string>
+    <string name="gemini_live_badge">GEMINI</string>
+    <string name="assistant_thinking_live">Gemini is thinking…</string>
+
+    <!-- Editor & Completion Overlay -->
+    <string name="editor_new_file">New File</string>
+    <string name="editor_save_file">Save File</string>
+    <string name="editor_trigger_completion">Suggest</string>
+    <string name="editor_accept_full">Accept</string>
+    <string name="editor_accept_word">Word</string>
+    <string name="editor_dismiss_completion">Dismiss</string>
+    <string name="editor_next_suggestion">Next suggestion</string>
+    <string name="editor_prev_suggestion">Previous suggestion</string>
+    <string name="editor_overlay_title">Copilot Inline Suggestions</string>
+    <string name="editor_ghost_toggle">Auto Ghost Text</string>
+    <string name="editor_dropdown_toggle">Suggestion Dropdown</string>
+    <string name="editor_cursor_status">Ln %1$d, Col %2$d • %3$s</string>
+    <string name="editor_create_file_title">Create Workspace File</string>
+    <string name="editor_file_name_label">File name (e.g., AuthService.kt)</string>
+    <string name="editor_create_action">Create</string>
+    <string name="editor_cancel_action">Cancel</string>
+    <string name="editor_delete_file">Delete file</string>
+
+    <!-- GitHub OAuth & Repositories -->
+    <string name="github_oauth_title">GitHub OAuth Sign-In</string>
+    <string name="github_oauth_subtitle">Authenticate with GitHub OAuth 2.0 (PKCE Redirect or Device Flow) to unlock private &amp; public repositories and IDE context.</string>
+    <string name="github_sign_in_browser">Sign in with GitHub (copilotide://)</string>
+    <string name="github_sign_in_loopback">Loopback OAuth (127.0.0.1:48101)</string>
+    <string name="github_sign_in_device">GitHub Device Code Flow</string>
+    <string name="editor_commit_github">Commit &amp; Push</string>
+    <string name="editor_commit_dialog_title">Commit &amp; Push to GitHub</string>
+    <string name="editor_commit_msg_label">Commit message</string>
+    <string name="github_sign_out">Sign Out</string>
+    <string name="github_device_code_instruction">Copy this one-time code and authorize at github.com/login/device:</string>
+    <string name="github_copy_open_device">Copy Code &amp; Open GitHub</string>
+    <string name="github_cancel_polling">Cancel Flow</string>
+    <string name="github_public_lookup_label">Explore public GitHub handle (e.g., jweb0689)</string>
+    <string name="github_fetch_repos">Load Repos</string>
+    <string name="github_import_to_ide">Open in IDE</string>
+    <string name="github_back_to_repos">Back to Repositories</string>
+    <string name="github_empty_repos">Sign in with GitHub OAuth or enter a public GitHub username above to browse repositories and import source files directly into the IDE.</string>
+    <string name="github_client_id_missing">Set GITHUB_CLIENT_ID in the AI Studio Secrets panel (callback URI: copilotide://oauth/callback) to start live GitHub OAuth sign-in.</string>
+
+    <!-- MCP & API Services -->
+    <string name="mcp_hub_title">MCP Servers &amp; API Integrations</string>
+    <string name="mcp_hub_subtitle">Connect Model Context Protocol (JSON-RPC 2.0) endpoints and OAuth developer APIs to enrich inline IDE completions.</string>
+    <string name="mcp_connect_oauth">Sign in via OAuth</string>
+    <string name="mcp_verify_endpoint">Connect &amp; Handshake</string>
+    <string name="mcp_disconnect">Disconnect</string>
+    <string name="mcp_add_custom_title">Connect Remote MCP Server (HTTP JSON-RPC 2.0)</string>
+    <string name="mcp_server_name_label">Server Label (e.g., Docs MCP)</string>
+    <string name="mcp_server_url_label">HTTPS Endpoint URL</string>
+    <string name="mcp_add_server_button">Handshake &amp; Register MCP</string>
+
+    <!-- Copilot Assistant -->
+    <string name="assistant_title">Copilot Code Assistant</string>
+    <string name="assistant_prompt_hint">Ask about active file, refactor, or generate unit tests…</string>
+    <string name="assistant_send">Send prompt</string>
+    <string name="assistant_insert_snippet">Insert at Cursor</string>
+    <string name="assistant_quick_explain">Explain File</string>
+    <string name="assistant_quick_refactor">Optimize Code</string>
+    <string name="assistant_quick_tests">Generate Tests</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_hero_banner">Copilot IDE developer workspace banner</string>
+    <string name="cd_close_tab">Close file tab</string>
+    <string name="cd_service_status">Service connection status</string>
 </resources>
