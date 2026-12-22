@@ -158,7 +158,10 @@ export async function initializeMcpEndpoint(endpointUrl: string): Promise<McpToo
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
+
+permissions:
+  contents: read
 
 jobs:
   build-apk:
@@ -169,9 +172,25 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Accept SDK Licenses & Install API 37
+        run: |
+          sdkmanager --update || true
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - name: Prepare .env & Debug Keystore
+        run: |
+          cp -n .env.example .env || true
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Assemble Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --no-configuration-cache -Pandroid.builder.sdkDownload=true
       - uses: actions/upload-artifact@v4
         with:
           name: copilot-ide-android-apk

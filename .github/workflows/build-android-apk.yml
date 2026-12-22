@@ -5,7 +5,7 @@ on:
     inputs:
       build_variant:
         description: "Android APK variant to build (debug or release)"
-        required: true
+        required: false
         default: "debug"
         type: choice
         options:
@@ -20,10 +20,10 @@ on:
   pull_request:
     branches:
       - main
+      - master
 
 permissions:
-  contents: write
-  actions: read
+  contents: read
 
 jobs:
   build-apk:
@@ -40,68 +40,106 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK (API 37)
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK Licenses & Install Build Tools
+      - name: Accept Android SDK Licenses & Install API 37
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" || true
+          sdkmanager --update || true
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" || \
+            sdkmanager --channel=3 "platform-tools" "platforms;android-37" || true
+          yes | sdkmanager --licenses > /dev/null || true
 
-      - name: Setup Gradle Cache
+      - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
-      - name: Write .env from GitHub Repository Secrets
+      - name: Write .env for Secrets Gradle Plugin
+        env:
+          GH_OAUTH_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
+          GH_OAUTH_CLIENT_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
+          GITLAB_CLIENT_ID: ${{ secrets.GITLAB_CLIENT_ID }}
+          HUGGINGFACE_CLIENT_ID: ${{ secrets.HUGGINGFACE_CLIENT_ID }}
+          LINEAR_CLIENT_ID: ${{ secrets.LINEAR_CLIENT_ID }}
+          SENTRY_API_TOKEN: ${{ secrets.SENTRY_API_TOKEN }}
+          CUSTOM_MCP_BEARER_TOKEN: ${{ secrets.CUSTOM_MCP_BEARER_TOKEN }}
         run: |
-          cat <<EOF > .env
-          GITHUB_CLIENT_ID=${{ secrets.GITHUB_CLIENT_ID || 'YOUR_GITHUB_OAUTH_CLIENT_ID' }}
-          GITHUB_CLIENT_SECRET=${{ secrets.GITHUB_CLIENT_SECRET || 'YOUR_GITHUB_OAUTH_CLIENT_SECRET' }}
-          GITLAB_CLIENT_ID=${{ secrets.GITLAB_CLIENT_ID || 'YOUR_GITLAB_OAUTH_CLIENT_ID' }}
-          HUGGINGFACE_CLIENT_ID=${{ secrets.HUGGINGFACE_CLIENT_ID || 'YOUR_HF_OAUTH_CLIENT_ID' }}
-          LINEAR_CLIENT_ID=${{ secrets.LINEAR_CLIENT_ID || 'YOUR_LINEAR_OAUTH_CLIENT_ID' }}
-          SENTRY_API_TOKEN=${{ secrets.SENTRY_API_TOKEN || 'YOUR_SENTRY_API_TOKEN' }}
-          CUSTOM_MCP_BEARER_TOKEN=${{ secrets.CUSTOM_MCP_BEARER_TOKEN || 'YOUR_CUSTOM_MCP_BEARER_TOKEN' }}
-          EOF
+          {
+            printf 'GITHUB_CLIENT_ID=%s\n' "${GH_OAUTH_CLIENT_ID:-YOUR_GITHUB_OAUTH_CLIENT_ID}"
+            printf 'GITHUB_CLIENT_SECRET=%s\n' "${GH_OAUTH_CLIENT_SECRET:-YOUR_GITHUB_OAUTH_CLIENT_SECRET}"
+            printf 'GITLAB_CLIENT_ID=%s\n' "${GITLAB_CLIENT_ID:-YOUR_GITLAB_OAUTH_CLIENT_ID}"
+            printf 'HUGGINGFACE_CLIENT_ID=%s\n' "${HUGGINGFACE_CLIENT_ID:-YOUR_HF_OAUTH_CLIENT_ID}"
+            printf 'LINEAR_CLIENT_ID=%s\n' "${LINEAR_CLIENT_ID:-YOUR_LINEAR_OAUTH_CLIENT_ID}"
+            printf 'SENTRY_API_TOKEN=%s\n' "${SENTRY_API_TOKEN:-YOUR_SENTRY_API_TOKEN}"
+            printf 'CUSTOM_MCP_BEARER_TOKEN=%s\n' "${CUSTOM_MCP_BEARER_TOKEN:-YOUR_CUSTOM_MCP_BEARER_TOKEN}"
+          } > .env
 
       - name: Ensure Debug Keystore Exists for AI Studio SigningConfig
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+          fi
+          if [ ! -f debug.keystore ] || ! keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Make Gradle Wrapper Executable
-        run: chmod +x ./gradlew
-
       - name: Build Debug APK
-        if: ${{ github.event.inputs.build_variant != 'release' }}
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_variant != 'release' }}
+        run: |
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            GRADLE_CMD="gradle"
+          fi
+          "$GRADLE_CMD" :app:assembleDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            -Pandroid.builder.sdkDownload=true \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            --stacktrace
 
       - name: Decode Release Keystore & Build Release APK
-        if: ${{ github.event.inputs.build_variant == 'release' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_variant == 'release' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
         run: |
+          if [ -f ./gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            GRADLE_CMD="gradle"
+          fi
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "Missing KEYSTORE_BASE64 secret for release signing; falling back to assembleDebug."
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            "$GRADLE_CMD" :app:assembleDebug \
+              --no-daemon \
+              --no-configuration-cache \
+              -Pandroid.builder.sdkDownload=true \
+              -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+              --stacktrace
           else
-            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
-            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
+            "$GRADLE_CMD" :app:assembleRelease \
+              --no-daemon \
+              --no-configuration-cache \
+              -Pandroid.builder.sdkDownload=true \
+              -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+              --stacktrace
           fi
 
       - name: Upload Android APK Artifact
