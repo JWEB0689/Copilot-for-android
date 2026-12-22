@@ -556,6 +556,11 @@ class McpAndOAuthRepository(
     val optionalBearer = BuildConfig.CUSTOM_MCP_BEARER_TOKEN.trim()
     if (OAuthPkceHelper.isRealConfiguredSecret(optionalBearer)) {
       reqBuilder.header("Authorization", "Bearer $optionalBearer")
+    } else if (host.equals("api.githubcopilot.com", ignoreCase = true)) {
+      val ghToken = sessionPreferences.gitHubSessionFlow.first().accessToken.trim()
+      if (ghToken.isNotBlank()) {
+        reqBuilder.header("Authorization", "Bearer $ghToken")
+      }
     }
 
     okHttpClient.newCall(reqBuilder.build()).execute().use { resp ->

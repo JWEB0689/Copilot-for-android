@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -774,6 +776,40 @@ fun McpAndApiServicesPanel(
             text = stringResource(R.string.mcp_add_custom_title),
             style = MaterialTheme.typography.titleSmall,
           )
+          Spacer(modifier = Modifier.height(6.dp))
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier =
+              Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+          ) {
+            val presets =
+              listOf(
+                "DeepWiki MCP" to "https://mcp.deepwiki.com/mcp",
+                "Context7 Docs" to "https://mcp.context7.com/mcp",
+                "GitHub Remote MCP" to "https://api.githubcopilot.com/mcp/",
+                "MS Learn MCP" to "https://learn.microsoft.com/api/mcp",
+                "Cloudflare Docs" to "https://docs.mcp.cloudflare.com/mcp",
+              )
+            presets.forEach { (presetName, presetUrl) ->
+              Surface(
+                onClick = {
+                  customLabel = presetName
+                  customUrl = presetUrl
+                },
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+              ) {
+                Text(
+                  text = "+ $presetName",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                )
+              }
+            }
+          }
           Spacer(modifier = Modifier.height(8.dp))
           OutlinedTextField(
             value = customLabel,
