@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MenuOpen
 import androidx.compose.material.icons.filled.Search
@@ -71,7 +72,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.ai.AiProviderType
 import com.example.ui.editor.DesktopCodeEditorPane
+import com.example.ui.panels.AiProvidersSettingsPanel
 import com.example.ui.panels.CopilotAssistantPanel
 import com.example.ui.panels.GitHubOAuthAndReposPanel
 import com.example.ui.panels.McpAndApiServicesPanel
@@ -180,6 +183,9 @@ fun DesktopWorkbenchScreen(
           isSidebarOpen = uiState.isSidebarOpen,
           isGitHubAuthed = gitHubSession.isAuthenticated,
           connectedMcpCount = connectedCount,
+          hasCustomAiOrSavedKeys =
+            uiState.providerConfig.provider != AiProviderType.FIREBASE_GEMINI ||
+              uiState.providerConfig.maskedKeysByProvider.isNotEmpty(),
           onSelectTab = viewModel::selectSidebarTab,
         )
 
@@ -262,7 +268,9 @@ fun DesktopWorkbenchScreen(
         cursorLine = cursorLine,
         cursorCol = cursorCol,
         language = activeFile?.language ?: "Kotlin",
-        isAiBusy = uiState.isCompleting || uiState.isAssistantThinking,
+        providerStatusBadge = uiState.providerConfig.statusBarBadge,
+        isAiBusy =
+          uiState.isCompleting || uiState.isAssistantThinking || uiState.isVerifyingProvider,
         hasAiError = !uiState.aiErrorMessage.isNullOrBlank(),
         onGitHubStatusClick = {
           viewModel.selectSidebarTab(DesktopSidebarTab.GITHUB)
@@ -273,7 +281,7 @@ fun DesktopWorkbenchScreen(
           viewModel.setSidebarOpen(true)
         },
         onCopilotStatusClick = {
-          viewModel.selectSidebarTab(DesktopSidebarTab.COPILOT_CHAT)
+          viewModel.selectSidebarTab(DesktopSidebarTab.AI_PROVIDERS)
           viewModel.setSidebarOpen(true)
         },
       )
@@ -289,6 +297,10 @@ fun DesktopWorkbenchScreen(
         },
         commands =
           listOf(
+            "AI Models: Switch Provider & Enter API Keys (Google, Kilo, OpenRouter, Claude, OpenAI)" to {
+              viewModel.selectSidebarTab(DesktopSidebarTab.AI_PROVIDERS)
+              viewModel.setSidebarOpen(true)
+            },
             "Copilot: Trigger Inline Ghost Suggestion" to {
               viewModel.setSidebarOpen(false)
               viewModel.triggerManualCompletion()
@@ -417,12 +429,26 @@ private fun ActiveSidebarContent(
         messages = uiState.chatMessages,
         isThinking = uiState.isAssistantThinking,
         activeFileName = activeFileName,
+        activeProviderShortName = uiState.providerConfig.provider.shortName,
+        activeModelId = uiState.providerConfig.modelId,
         aiErrorMessage = uiState.aiErrorMessage,
+        onOpenProviderSettings = {
+          viewModel.selectSidebarTab(DesktopSidebarTab.AI_PROVIDERS)
+          viewModel.setSidebarOpen(true)
+        },
         onSendPrompt = viewModel::sendAssistantPrompt,
         onInsertSnippet = { snippet ->
           viewModel.insertAssistantSnippetIntoEditor(snippet)
           onFileOpenedCompactClose()
         },
+      )
+    DesktopSidebarTab.AI_PROVIDERS ->
+      AiProvidersSettingsPanel(
+        runtimeConfig = uiState.providerConfig,
+        isVerifyingProvider = uiState.isVerifyingProvider,
+        isGitHubSignedIn = gitHubSession.isAuthenticated,
+        onSaveAndActivateProvider = viewModel::saveAndActivateAiProvider,
+        onClearProviderKey = viewModel::clearAiProviderKey,
       )
   }
 }
@@ -438,6 +464,14 @@ private fun EditorAndOutputColumn(
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val editorSettings by viewModel.editorSettings.collectAsStateWithLifecycle()
   val syntaxColors = LocalIdeSyntaxColors.current
+  val engineSummary =
+    remember(uiState.providerConfig) {
+      if (uiState.providerConfig.provider == AiProviderType.FIREBASE_GEMINI) {
+        "Gemini Live — Powered by Firebase AI Logic (App Check attested)"
+      } else {
+        "${uiState.providerConfig.provider.displayName} • ${uiState.providerConfig.modelId}"
+      }
+    }
 
   Column(modifier = Modifier.fillMaxSize()) {
     DesktopCodeEditorPane(
@@ -450,6 +484,8 @@ private fun EditorAndOutputColumn(
       selectedSuggestionIndex = uiState.selectedSuggestionIndex,
       isCompleting = uiState.isCompleting,
       aiErrorMessage = uiState.aiErrorMessage,
+      activeProviderLabel = uiState.providerConfig.provider.shortName,
+      activeEngineDetail = engineSummary,
       onDismissAiError = viewModel::clearAiError,
       onSelectTab = viewModel::selectFile,
       onCloseTab = viewModel::closeFileTab,
@@ -613,6 +649,7 @@ private fun DesktopActivityRail(
   isSidebarOpen: Boolean,
   isGitHubAuthed: Boolean,
   connectedMcpCount: Int,
+  hasCustomAiOrSavedKeys: Boolean,
   onSelectTab: (DesktopSidebarTab) -> Unit,
 ) {
   Column(
@@ -656,6 +693,14 @@ private fun DesktopActivityRail(
       badgeDot = false,
       testTag = "rail_copilot_chat",
       onClick = { onSelectTab(DesktopSidebarTab.COPILOT_CHAT) },
+    )
+    ActivityRailItem(
+      icon = Icons.Filled.Key,
+      label = stringResource(R.string.nav_ai_providers),
+      selected = isSidebarOpen && activeTab == DesktopSidebarTab.AI_PROVIDERS,
+      badgeDot = hasCustomAiOrSavedKeys,
+      testTag = "rail_ai_providers",
+      onClick = { onSelectTab(DesktopSidebarTab.AI_PROVIDERS) },
     )
   }
 }
@@ -714,6 +759,7 @@ private fun DesktopBottomStatusBar(
   cursorLine: Int,
   cursorCol: Int,
   language: String,
+  providerStatusBadge: String,
   isAiBusy: Boolean,
   hasAiError: Boolean,
   onGitHubStatusClick: () -> Unit,
@@ -761,7 +807,7 @@ private fun DesktopBottomStatusBar(
         when {
           isAiBusy -> "✦ Copilot: Thinking…"
           hasAiError -> "✦ Copilot: AI Error"
-          else -> "✦ Copilot: Gemini Live"
+          else -> "✦ Copilot: $providerStatusBadge"
         }
       StatusBarClickableItem(
         text = copilotLabel,

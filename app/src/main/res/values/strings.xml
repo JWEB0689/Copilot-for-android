@@ -6,11 +6,17 @@
     <string name="nav_repos">GitHub</string>
     <string name="nav_mcp_services">MCP &amp; APIs</string>
     <string name="nav_assistant">Copilot</string>
+    <string name="nav_ai_providers">AI Models &amp; Keys</string>
 
-    <!-- Live Gemini AI Status -->
+    <!-- Live Gemini & Multi-Provider BYOK AI Status -->
     <string name="gemini_ai_status_short">Gemini Live — Powered by Firebase AI Logic (App Check attested)</string>
     <string name="gemini_live_badge">GEMINI</string>
-    <string name="assistant_thinking_live">Gemini is thinking…</string>
+    <string name="assistant_thinking_live">AI model is thinking…</string>
+    <string name="byok_panel_title">AI Models &amp; BYOK API Keys</string>
+    <string name="byok_panel_subtitle">Switch inline ghost text and Copilot Chat between built-in Gemini Live or any external AI provider using your own API keys (encrypted in Android Keystore).</string>
+    <string name="byok_activate_verify">Save, Test &amp; Activate</string>
+    <string name="byok_activate_builtin">Activate Built-in Gemini</string>
+    <string name="byok_clear_key">Clear Saved Key</string>
 
     <!-- Editor & Completion Overlay -->
     <string name="editor_new_file">New File</string>

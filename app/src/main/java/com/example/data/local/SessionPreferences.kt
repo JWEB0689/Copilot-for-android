@@ -40,6 +40,9 @@ data class EditorSettings(
   val darkTheme: Boolean = true,
   val fontSizeSp: Int = 13,
   val lastLookupUsername: String = "jweb0689",
+  val activeAiProviderId: String = "firebase_gemini",
+  val activeAiModelId: String = "gemini-4-hydrogen",
+  val customAiBaseUrl: String = "https://api.together.xyz/v1",
 )
 
 class SessionPreferences(private val context: Context) {
@@ -61,6 +64,9 @@ class SessionPreferences(private val context: Context) {
     val DARK_THEME = booleanPreferencesKey("dark_theme")
     val FONT_SIZE_SP = intPreferencesKey("font_size_sp")
     val LAST_LOOKUP_USER = stringPreferencesKey("last_lookup_username")
+    val ACTIVE_AI_PROVIDER = stringPreferencesKey("active_ai_provider_id")
+    val ACTIVE_AI_MODEL = stringPreferencesKey("active_ai_model_id")
+    val CUSTOM_AI_BASE_URL = stringPreferencesKey("custom_ai_base_url")
   }
 
   private fun serviceTokenKey(serviceId: String) =
@@ -85,6 +91,9 @@ class SessionPreferences(private val context: Context) {
         darkTheme = prefs[Keys.DARK_THEME] ?: true,
         fontSizeSp = prefs[Keys.FONT_SIZE_SP] ?: 13,
         lastLookupUsername = prefs[Keys.LAST_LOOKUP_USER] ?: "jweb0689",
+        activeAiProviderId = prefs[Keys.ACTIVE_AI_PROVIDER] ?: "firebase_gemini",
+        activeAiModelId = prefs[Keys.ACTIVE_AI_MODEL] ?: "gemini-4-hydrogen",
+        customAiBaseUrl = prefs[Keys.CUSTOM_AI_BASE_URL] ?: "https://api.together.xyz/v1",
       )
     }
 
@@ -168,5 +177,19 @@ class SessionPreferences(private val context: Context) {
 
   suspend fun setLastLookupUsername(username: String) {
     context.ideDataStore.edit { it[Keys.LAST_LOOKUP_USER] = username.trim() }
+  }
+
+  suspend fun saveAiProviderSelection(
+    providerId: String,
+    modelId: String,
+    customBaseUrl: String? = null,
+  ) {
+    context.ideDataStore.edit { prefs ->
+      prefs[Keys.ACTIVE_AI_PROVIDER] = providerId.trim()
+      prefs[Keys.ACTIVE_AI_MODEL] = modelId.trim()
+      if (customBaseUrl != null && customBaseUrl.isNotBlank()) {
+        prefs[Keys.CUSTOM_AI_BASE_URL] = customBaseUrl.trim()
+      }
+    }
   }
 }

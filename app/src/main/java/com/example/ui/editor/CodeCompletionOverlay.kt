@@ -60,6 +60,8 @@ fun CodeCompletionOverlay(
   suggestions: List<CodeSuggestion>,
   selectedIndex: Int,
   showDropdownList: Boolean,
+  activeProviderLabel: String,
+  activeEngineDetail: String,
   onAcceptFull: (Int) -> Unit,
   onAcceptNextWord: () -> Unit,
   onCyclePrev: () -> Unit,
@@ -115,7 +117,7 @@ fun CodeCompletionOverlay(
                   .padding(horizontal = 5.dp, vertical = 2.dp)
             ) {
               Text(
-                text = stringResource(R.string.gemini_live_badge),
+                text = activeProviderLabel.uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
               )
@@ -294,7 +296,7 @@ fun CodeCompletionOverlay(
           )
           Spacer(modifier = Modifier.width(6.dp))
           Text(
-            text = stringResource(R.string.gemini_ai_status_short),
+            text = activeEngineDetail,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             maxLines = 2,

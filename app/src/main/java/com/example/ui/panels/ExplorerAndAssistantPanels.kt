@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -254,7 +255,10 @@ fun CopilotAssistantPanel(
   messages: List<ChatTurn>,
   isThinking: Boolean,
   activeFileName: String,
+  activeProviderShortName: String,
+  activeModelId: String,
   aiErrorMessage: String?,
+  onOpenProviderSettings: () -> Unit,
   onSendPrompt: (String) -> Unit,
   onInsertSnippet: (String) -> Unit,
   modifier: Modifier = Modifier,
@@ -269,13 +273,13 @@ fun CopilotAssistantPanel(
         .background(MaterialTheme.colorScheme.surface)
         .testTag("copilot_assistant_panel")
   ) {
-    // Header
+    // Header with clickable Provider / Model Switcher
     Row(
       verticalAlignment = Alignment.CenterVertically,
       modifier =
         Modifier.fillMaxWidth()
           .background(MaterialTheme.colorScheme.surfaceVariant)
-          .padding(horizontal = 12.dp, vertical = 10.dp),
+          .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
       Icon(
         imageVector = Icons.Filled.AutoAwesome,
@@ -295,21 +299,34 @@ fun CopilotAssistantPanel(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      Box(
-        modifier =
-          Modifier.clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+      Surface(
+        onClick = onOpenProviderSettings,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+        modifier = Modifier.testTag("assistant_switch_provider_button"),
       ) {
-        Text(
-          text = stringResource(R.string.gemini_live_badge),
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.primary,
-        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Key,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(13.dp),
+          )
+          Spacer(modifier = Modifier.width(4.dp))
+          Text(
+            text = activeProviderShortName,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
       }
     }
 
-    // Live Gemini AI or Error Status Banner
+    // Live AI Engine or Error Status Banner
     if (!aiErrorMessage.isNullOrBlank()) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -348,7 +365,7 @@ fun CopilotAssistantPanel(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text = stringResource(R.string.gemini_ai_status_short),
+          text = "Engine: $activeProviderShortName ($activeModelId) • Tap top-right to switch provider/key",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
@@ -413,8 +430,8 @@ fun CopilotAssistantPanel(
                 text =
                   when {
                     turn.isUser -> "You"
-                    turn.isError -> "Gemini Error"
-                    else -> "Copilot • Gemini"
+                    turn.isError -> "$activeProviderShortName Error"
+                    else -> "Copilot • $activeProviderShortName"
                   },
                 style = MaterialTheme.typography.labelLarge,
                 color =
@@ -429,7 +446,7 @@ fun CopilotAssistantPanel(
                       .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                   Text(
-                    text = if (turn.isStreaming) "STREAMING" else stringResource(R.string.gemini_live_badge),
+                    text = if (turn.isStreaming) "STREAMING" else activeProviderShortName.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                   )

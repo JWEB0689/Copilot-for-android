@@ -332,3 +332,96 @@ Developer Request: $prompt"""
     return fullReply
   }
 }
+
+class RoutingAiCompletionRepository(
+  private val firebaseRepository: FirebaseAiCompletionRepository,
+  private val multiProviderClient: MultiProviderAiClient,
+  private val secretVault: AndroidKeystoreSecretVault,
+  private val resolveRuntimeSelection: suspend () -> Triple<AiProviderType, String, String>,
+  private val resolveGitHubOAuthToken: suspend () -> String,
+) : AiCompletionRepository {
+
+  override suspend fun getInlineCompletions(context: CompletionContext): List<CodeSuggestion> {
+    val (provider, modelId, customBaseUrl) = resolveRuntimeSelection()
+    if (provider == AiProviderType.FIREBASE_GEMINI) {
+      return firebaseRepository.getInlineCompletions(context)
+    }
+    val effectiveBaseUrl =
+      if (provider == AiProviderType.CUSTOM_OPENAI) customBaseUrl else provider.defaultBaseUrl
+    val resolvedKey = resolveKeyForProvider(provider)
+    return multiProviderClient.requestInlineCompletions(
+      provider = provider,
+      baseUrl = effectiveBaseUrl,
+      modelId = modelId.ifBlank { provider.defaultModel },
+      apiKey = resolvedKey,
+      context = context,
+    )
+  }
+
+  override suspend fun streamCodeAssistant(
+    prompt: String,
+    activeFileName: String,
+    activeLanguage: String,
+    activeCode: String,
+    connectedServices: List<String>,
+    history: List<Pair<Boolean, String>>,
+    onPartialText: (String) -> Unit,
+  ): String {
+    val (provider, modelId, customBaseUrl) = resolveRuntimeSelection()
+    if (provider == AiProviderType.FIREBASE_GEMINI) {
+      return firebaseRepository.streamCodeAssistant(
+        prompt = prompt,
+        activeFileName = activeFileName,
+        activeLanguage = activeLanguage,
+        activeCode = activeCode,
+        connectedServices = connectedServices,
+        history = history,
+        onPartialText = onPartialText,
+      )
+    }
+    val effectiveBaseUrl =
+      if (provider == AiProviderType.CUSTOM_OPENAI) customBaseUrl else provider.defaultBaseUrl
+    val resolvedKey = resolveKeyForProvider(provider)
+    return multiProviderClient.streamChatAssistant(
+      provider = provider,
+      baseUrl = effectiveBaseUrl,
+      modelId = modelId.ifBlank { provider.defaultModel },
+      apiKey = resolvedKey,
+      prompt = prompt,
+      activeFileName = activeFileName,
+      activeLanguage = activeLanguage,
+      activeCode = activeCode,
+      connectedServices = connectedServices,
+      history = history,
+      onPartialText = onPartialText,
+    )
+  }
+
+  suspend fun verifyExternalProvider(
+    provider: AiProviderType,
+    modelId: String,
+    customBaseUrl: String,
+  ): Result<String> {
+    if (provider == AiProviderType.FIREBASE_GEMINI) {
+      return Result.success("Gemini Live active via Firebase AI Logic (App Check attested)")
+    }
+    val effectiveBaseUrl =
+      if (provider == AiProviderType.CUSTOM_OPENAI) customBaseUrl else provider.defaultBaseUrl
+    val resolvedKey = resolveKeyForProvider(provider)
+    return multiProviderClient.verifyProviderHandshake(
+      provider = provider,
+      baseUrl = effectiveBaseUrl,
+      modelId = modelId.ifBlank { provider.defaultModel },
+      apiKey = resolvedKey,
+    )
+  }
+
+  private suspend fun resolveKeyForProvider(provider: AiProviderType): String {
+    val storedKey = secretVault.getApiKey(provider)
+    if (storedKey.isNotBlank()) return storedKey
+    if (provider == AiProviderType.GITHUB_MODELS) {
+      return resolveGitHubOAuthToken()
+    }
+    return ""
+  }
+}

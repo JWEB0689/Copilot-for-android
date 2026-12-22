@@ -9,9 +9,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.AiCompletionRepository
+import com.example.data.ai.AiProviderType
+import com.example.data.ai.AndroidKeystoreSecretVault
 import com.example.data.ai.CodeSuggestion
 import com.example.data.ai.CompletionContext
 import com.example.data.ai.FirebaseAiCompletionRepository
+import com.example.data.ai.MultiProviderAiClient
+import com.example.data.ai.ProviderRuntimeConfig
+import com.example.data.ai.RoutingAiCompletionRepository
 import com.example.data.local.ConnectedServiceEntity
 import com.example.data.local.EditorSettings
 import com.example.data.local.GitHubAuthSession
@@ -37,6 +42,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -49,6 +55,7 @@ enum class DesktopSidebarTab {
   GITHUB,
   MCP_APIS,
   COPILOT_CHAT,
+  AI_PROVIDERS,
 }
 
 data class ChatTurn(
@@ -91,6 +98,9 @@ data class IdeWorkbenchState(
   val repoWorkflowRuns: List<GitHubWorkflowRunDto> = emptyList(),
   // MCP & API Services
   val busyServiceId: String? = null,
+  // Multi-Provider BYOK AI Configuration
+  val providerConfig: ProviderRuntimeConfig = ProviderRuntimeConfig(),
+  val isVerifyingProvider: Boolean = false,
   // Copilot Chat Assistant
   val chatMessages: List<ChatTurn> =
     listOf(
@@ -98,7 +108,7 @@ data class IdeWorkbenchState(
         id = 1L,
         isUser = false,
         text =
-          "Welcome to Copilot Desktop Workbench powered by live Gemini AI. Type inside any editor tab for real-time inline ghost text and IntelliSense candidates, or ask below to explain, refactor, or generate code.",
+          "Welcome to Copilot Desktop Workbench. Built-in Gemini Live is ready out of the box, or open the AI Models & Keys icon on the left rail to enter API keys for Google AI, Kilo Code, OpenRouter, Claude, OpenAI, DeepSeek, Groq, and more.",
       )
     ),
   val isAssistantThinking: Boolean = false,
@@ -112,6 +122,7 @@ class IdeViewModel(
   private val sessionPreferences: SessionPreferences,
   private val mcpAndOAuthRepository: McpAndOAuthRepository,
   private val aiRepository: AiCompletionRepository,
+  private val secretVault: AndroidKeystoreSecretVault? = null,
 ) : ViewModel() {
 
   val files: StateFlow<List<IdeFileEntity>> =
@@ -166,8 +177,26 @@ class IdeViewModel(
 
     viewModelScope.launch {
       editorSettings.collect { prefs ->
-        if (_uiState.value.publicHandleInput == "jweb0689" && prefs.lastLookupUsername.isNotBlank()) {
-          _uiState.update { it.copy(publicHandleInput = prefs.lastLookupUsername) }
+        val selectedProvider = AiProviderType.fromId(prefs.activeAiProviderId)
+        val selectedModel =
+          prefs.activeAiModelId.ifBlank { selectedProvider.defaultModel }
+        val maskedMap = secretVault?.getMaskedKeysMap().orEmpty()
+        _uiState.update { current ->
+          current.copy(
+            publicHandleInput =
+              if (current.publicHandleInput == "jweb0689" && prefs.lastLookupUsername.isNotBlank()) {
+                prefs.lastLookupUsername
+              } else {
+                current.publicHandleInput
+              },
+            providerConfig =
+              ProviderRuntimeConfig(
+                provider = selectedProvider,
+                modelId = selectedModel,
+                customBaseUrl = prefs.customAiBaseUrl,
+                maskedKeysByProvider = maskedMap,
+              ),
+          )
         }
       }
     }
@@ -360,9 +389,10 @@ class IdeViewModel(
             )
           }
         } catch (e: TimeoutCancellationException) {
-          Log.e(TAG, "Gemini inline completion timed out", e)
-          val msg = "Gemini inline completion timed out. Tap Suggest to retry."
-          appendConsoleLog("[Gemini Timeout] $msg")
+          Log.e(TAG, "Inline completion timed out", e)
+          val activeName = _uiState.value.providerConfig.provider.shortName
+          val msg = "$activeName inline completion timed out. Tap Suggest to retry."
+          appendConsoleLog("[$activeName Timeout] $msg")
           _uiState.update {
             it.copy(
               isCompleting = false,
@@ -373,9 +403,10 @@ class IdeViewModel(
           _uiState.update { it.copy(isCompleting = false) }
           throw e
         } catch (e: Exception) {
-          Log.e(TAG, "Gemini inline completion failed", e)
-          val msg = e.localizedMessage ?: "Gemini inline completion failed."
-          appendConsoleLog("[Gemini Error] $msg")
+          Log.e(TAG, "Inline completion failed", e)
+          val activeName = _uiState.value.providerConfig.provider.shortName
+          val msg = e.localizedMessage ?: "$activeName inline completion failed."
+          appendConsoleLog("[$activeName Error] $msg")
           _uiState.update {
             it.copy(
               isCompleting = false,
@@ -876,6 +907,89 @@ class IdeViewModel(
     }
   }
 
+  // Multi-Provider BYOK AI Configuration & Live Verification
+  fun saveAndActivateAiProvider(
+    provider: AiProviderType,
+    modelId: String,
+    customBaseUrl: String,
+    newApiKey: String,
+  ) {
+    val resolvedModel = modelId.trim().ifBlank { provider.defaultModel }
+    val resolvedCustomUrl =
+      if (provider == AiProviderType.CUSTOM_OPENAI) {
+        customBaseUrl.trim().ifBlank { provider.defaultBaseUrl }
+      } else {
+        _uiState.value.providerConfig.customBaseUrl
+      }
+
+    viewModelScope.launch {
+      if (newApiKey.isNotBlank()) {
+        secretVault?.saveApiKey(provider, newApiKey.trim())
+      }
+      val updatedMasks = secretVault?.getMaskedKeysMap().orEmpty()
+      sessionPreferences.saveAiProviderSelection(
+        providerId = provider.id,
+        modelId = resolvedModel,
+        customBaseUrl = resolvedCustomUrl,
+      )
+      _uiState.update {
+        it.copy(
+          isVerifyingProvider = true,
+          aiErrorMessage = null,
+          statusBannerMessage = null,
+          providerConfig =
+            ProviderRuntimeConfig(
+              provider = provider,
+              modelId = resolvedModel,
+              customBaseUrl = resolvedCustomUrl,
+              maskedKeysByProvider = updatedMasks,
+            ),
+        )
+      }
+
+      val verifyResult =
+        (aiRepository as? RoutingAiCompletionRepository)?.verifyExternalProvider(
+          provider = provider,
+          modelId = resolvedModel,
+          customBaseUrl = resolvedCustomUrl,
+        ) ?: Result.success("${provider.shortName} ($resolvedModel) activated")
+
+      _uiState.update { it.copy(isVerifyingProvider = false) }
+      verifyResult
+        .onSuccess { summary ->
+          appendConsoleLog("[AI Provider] $summary")
+          _uiState.update {
+            it.copy(
+              statusBannerMessage = summary,
+              aiErrorMessage = null,
+            )
+          }
+        }
+        .onFailure { err ->
+          val msg = err.localizedMessage ?: "Provider verification failed."
+          appendConsoleLog("[AI Provider Error] $msg")
+          _uiState.update {
+            it.copy(
+              statusBannerMessage = msg,
+              aiErrorMessage = msg,
+            )
+          }
+        }
+    }
+  }
+
+  fun clearAiProviderKey(provider: AiProviderType) {
+    secretVault?.clearApiKey(provider)
+    val updatedMasks = secretVault?.getMaskedKeysMap().orEmpty()
+    appendConsoleLog("[Keystore] Cleared saved API key for ${provider.displayName}")
+    _uiState.update {
+      it.copy(
+        providerConfig = it.providerConfig.copy(maskedKeysByProvider = updatedMasks),
+        statusBannerMessage = "Cleared saved API key for ${provider.shortName}.",
+      )
+    }
+  }
+
   // Copilot Chat Assistant (Live Streaming Gemini AI)
   fun sendAssistantPrompt(prompt: String) {
     val clean = prompt.trim()
@@ -963,9 +1077,10 @@ class IdeViewModel(
           )
         }
       } catch (e: TimeoutCancellationException) {
-        Log.e(TAG, "Gemini assistant streaming timed out", e)
-        val msg = "Gemini response timed out. Please try again."
-        appendConsoleLog("[Gemini Timeout] $msg")
+        Log.e(TAG, "Assistant streaming timed out", e)
+        val activeName = _uiState.value.providerConfig.provider.shortName
+        val msg = "$activeName response timed out. Please try again."
+        appendConsoleLog("[$activeName Timeout] $msg")
         _uiState.update { state ->
           val errorTurn =
             ChatTurn(
@@ -986,9 +1101,10 @@ class IdeViewModel(
         _uiState.update { it.copy(isAssistantThinking = false) }
         throw e
       } catch (e: Exception) {
-        Log.e(TAG, "Gemini assistant streaming failed", e)
-        val msg = e.localizedMessage ?: "Gemini assistant request failed."
-        appendConsoleLog("[Gemini Error] $msg")
+        Log.e(TAG, "Assistant streaming failed", e)
+        val activeName = _uiState.value.providerConfig.provider.shortName
+        val msg = e.localizedMessage ?: "$activeName assistant request failed."
+        appendConsoleLog("[$activeName Error] $msg")
         _uiState.update { state ->
           val errorTurn =
             ChatTurn(
@@ -1011,7 +1127,7 @@ class IdeViewModel(
 
   fun insertAssistantSnippetIntoEditor(snippet: String) {
     insertAtCursor("\n$snippet\n", clearSuggestions = true)
-    appendConsoleLog("[Copilot] Inserted Gemini code block at active cursor.")
+    appendConsoleLog("[Copilot] Inserted AI code block at active cursor.")
   }
 
   private fun inferLanguageFromFileName(name: String): String {
@@ -1037,8 +1153,28 @@ class IdeViewModel(
           val db = IdeDatabase.getInstance(appContext)
           val prefs = SessionPreferences(appContext)
           val oauthRepo = McpAndOAuthRepository(db.ideDao(), prefs)
-          val aiRepo = FirebaseAiCompletionRepository()
-          return IdeViewModel(db.ideDao(), prefs, oauthRepo, aiRepo) as T
+          val vault = AndroidKeystoreSecretVault(appContext)
+          val firebaseRepo = FirebaseAiCompletionRepository()
+          val multiClient = MultiProviderAiClient()
+          val routingAiRepo =
+            RoutingAiCompletionRepository(
+              firebaseRepository = firebaseRepo,
+              multiProviderClient = multiClient,
+              secretVault = vault,
+              resolveRuntimeSelection = {
+                val latest = prefs.editorSettingsFlow.first()
+                val p = AiProviderType.fromId(latest.activeAiProviderId)
+                Triple(
+                  p,
+                  latest.activeAiModelId.ifBlank { p.defaultModel },
+                  latest.customAiBaseUrl,
+                )
+              },
+              resolveGitHubOAuthToken = {
+                prefs.gitHubSessionFlow.first().accessToken
+              },
+            )
+          return IdeViewModel(db.ideDao(), prefs, oauthRepo, routingAiRepo, vault) as T
         }
       }
   }

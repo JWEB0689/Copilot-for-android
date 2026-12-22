@@ -88,4 +88,23 @@ class ExampleRobolectricTest {
       )
     assertEquals(testToken, prefs.getString("com.google.firebase.appcheck.debug.DEBUG_SECRET", null))
   }
+
+  @Test
+  fun `multi-provider BYOK catalog and keystore vault round-trip and mask keys`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val vault = com.example.data.ai.AndroidKeystoreSecretVault(context)
+
+    val providerIds = com.example.data.ai.AiProviderType.entries.map { it.id }.toSet()
+    assertTrue(providerIds.containsAll(setOf("firebase_gemini", "google_ai_byok", "kilo_code", "openrouter", "anthropic", "openai", "github_models")))
+
+    vault.saveApiKey(com.example.data.ai.AiProviderType.KILO_CODE, "kilo_live_secret_key_9988")
+    assertEquals("kilo_live_secret_key_9988", vault.getApiKey(com.example.data.ai.AiProviderType.KILO_CODE))
+
+    val masked = vault.getMaskedKeysMap()[com.example.data.ai.AiProviderType.KILO_CODE].orEmpty()
+    assertTrue(masked.contains("••••"))
+    assertFalse(masked.contains("live_secret"))
+
+    vault.clearApiKey(com.example.data.ai.AiProviderType.KILO_CODE)
+    assertEquals("", vault.getApiKey(com.example.data.ai.AiProviderType.KILO_CODE))
+  }
 }
