@@ -167,18 +167,15 @@ jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
-      - name: Accept SDK Licenses & Install API 37
-        run: |
-          sdkmanager --update || true
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;36.0.0 build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.3.1"
       - name: Prepare .env & Debug Keystore
@@ -191,7 +188,7 @@ jobs:
           fi
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --no-daemon --no-configuration-cache -Pandroid.builder.sdkDownload=true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: copilot-ide-android-apk
           path: app/build/outputs/apk/debug/*.apk
